@@ -457,6 +457,47 @@ fn delete_removes_a_profile() {
 }
 
 #[test]
+fn update_saves_the_windows_as_they_are_now_over_a_profile() {
+    let (_dir, store) = temp_store();
+    save(&with(&desk(), &store, &CLOCK), "home").unwrap();
+    let laptop = FakeSystem::new(
+        vec![display("Built-in", 10, 0.0)],
+        vec![window("Mail", "Inbox", 300.0)],
+    );
+    assert_eq!(
+        update(&with(&laptop, &store, &CLOCK), "home"),
+        Ok(Saved {
+            profile: "home".into(),
+            windows: 1,
+            displays: vec!["Built-in".into()],
+            path: store.path("home"),
+        })
+    );
+    let layout = store.load("home").unwrap();
+    assert_eq!(layout.displays.len(), 1);
+    assert_eq!(
+        layout.windows,
+        [WindowInfo::new(
+            "Mail",
+            "com.test.mail",
+            "Inbox",
+            frame(300.0)
+        )]
+    );
+    assert_eq!(store.names(), ["home"]);
+}
+
+#[test]
+fn update_does_not_make_a_profile_that_is_not_there() {
+    let (_dir, store) = temp_store();
+    assert_eq!(
+        update(&with(&desk(), &store, &CLOCK), "ghost"),
+        Err(Error::Store(StoreError::NotFound("ghost".into())))
+    );
+    assert!(store.names().is_empty());
+}
+
+#[test]
 fn error_messages() {
     assert_eq!(
         Error::NotTrusted.to_string(),

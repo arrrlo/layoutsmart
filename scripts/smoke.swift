@@ -1,5 +1,5 @@
 // Drives the real menu bar app through the macOS Accessibility API and checks what
-// happens: the menu's contents, saving, the dashboard, renaming, deleting, quitting.
+// happens: the menu's contents, saving, updating, the dashboard, renaming, deleting, quitting.
 //
 //   swift scripts/smoke.swift <path to layoutsmart-app binary>
 //
@@ -121,6 +121,10 @@ func profiles() -> [String] {
     ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
         .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }.sorted()
 }
+/// When a profile's file was last written.
+func modified(_ name: String) -> Date? {
+    (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("\(name).json").path))?[.modificationDate] as? Date
+}
 
 let process = Process()
 process.executableURL = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -161,16 +165,38 @@ func statusItem() -> AXUIElement {
     wait("the menu bar icon — if a full-screen app is in front, macOS hides the menu bar and the icon cannot be reached; click an ordinary window and run this again") { statusItemNow() }
 }
 
+/// The items of the menu directly under `parent` (not those of its submenus).
+func menuItems(of parent: AXUIElement) -> [AXUIElement] {
+    find(parent, role: "AXMenu").map { children($0).filter { role($0) == "AXMenuItem" } } ?? []
+}
+
 /// Opens the menu and returns its items.
 func openMenu() -> [AXUIElement] {
     press(statusItem())
     let items: [AXUIElement] = wait("the menu to open") {
-        let items = all(statusItem(), role: "AXMenuItem")
+        let items = menuItems(of: statusItem())
         return items.isEmpty ? nil : items
     }
     // Let the menu finish appearing; a click that arrives too early is ignored.
     usleep(500_000)
     return items
+}
+
+/// Opens the submenu of the item called `name` in an open menu and returns its items.
+func openSubmenu(_ items: [AXUIElement], _ name: String) -> [AXUIElement] {
+    let parent = menuItem(items, name)
+    press(parent)
+    let found: [AXUIElement] = wait("the submenu of '\(name)' to open") {
+        let found = menuItems(of: parent)
+        return found.isEmpty ? nil : found
+    }
+    usleep(500_000)
+    return found
+}
+
+func menuItem(_ items: [AXUIElement], _ name: String) -> AXUIElement {
+    guard let item = items.first(where: { title($0) == name }) else { fail("no menu item '\(name)' in \(items.map(title))") }
+    return item
 }
 
 describeScreen = {
@@ -222,8 +248,8 @@ check(true, "profile 'smoke test' was written")
 
 print("4. The menu now lists the profile; clicking it restores without complaint")
 items = openMenu()
-check(items.map(title) == ["Save Window Positions…", "", "smoke test", "", "Open Dashboard…", "", "Quit Layoutsmart"], "menu lists the saved profile")
-press(items[2])
+check(items.map(title) == ["Save Window Positions…", "Update Profile", "", "smoke test", "", "Open Dashboard…", "", "Quit Layoutsmart"], "menu lists Update Profile and the saved profile")
+press(menuItem(items, "smoke test"))
 usleep(900_000)
 let stray = ((attribute(app, "AXWindows") as? [AXUIElement]) ?? []).filter { find($0, role: "AXButton", title: "OK") != nil }
 check(stray.isEmpty, "restoring shows no error")
@@ -235,8 +261,21 @@ answer(text: nil, button: "Cancel")          // "Replace?" → no; back to the n
 answer(text: nil, button: "Cancel")          // give up
 check(profiles() == ["smoke test"], "declining to replace keeps the profile")
 
-print("6. Dashboard")
-choose(openMenu()[4], "Open Dashboard…", until: { dashboardWindow() != nil })
+print("6. Update Profile ▸ a profile asks, then saves over it")
+let written = modified("smoke test")
+var update = openSubmenu(openMenu(), "Update Profile")
+check(update.map(title) == ["smoke test"], "the Update Profile submenu lists the profile")
+choose(update[0], "Update Profile ▸ smoke test", until: hasDialog)
+answer(text: nil, button: "Cancel")
+check(written != nil && modified("smoke test") == written, "declining to update leaves the profile as it was")
+update = openSubmenu(openMenu(), "Update Profile")
+choose(update[0], "Update Profile ▸ smoke test", until: hasDialog)
+answer(text: nil, button: "Update")
+_ = wait("the profile file to be written again") { modified("smoke test") != written ? true : nil }
+check(profiles() == ["smoke test"], "confirming saves over the profile")
+
+print("7. Dashboard")
+choose(menuItem(openMenu(), "Open Dashboard…"), "Open Dashboard…", until: { dashboardWindow() != nil })
 let dashboard: AXUIElement = wait("the dashboard window") { dashboardWindow() }
 let rows = wait("the profile list") { () -> [AXUIElement]? in
     let found = all(dashboard, role: "AXRow")
@@ -256,13 +295,13 @@ let firstDesktop: AXUIElement = wait("a tab for the first desktop — the tabs a
 press(firstDesktop)
 check(poll(seconds: 5) { (attribute(firstDesktop, "AXValue") as? Int) == 1 }, "clicking a desktop's tab selects it")
 
-print("7. Rename")
+print("8. Rename")
 press(wait("Rename…") { find(dashboard, role: "AXButton", title: "Rename…") })
 answer(text: "renamed", button: "Rename")
 _ = wait("the renamed file") { profiles() == ["renamed"] ? true : nil }
 check(true, "the profile file was renamed")
 
-print("8. Delete (asks first)")
+print("9. Delete (asks first)")
 press(wait("Delete…") { find(dashboard, role: "AXButton", title: "Delete…") })
 answer(text: nil, button: "Cancel")
 check(profiles() == ["renamed"], "declining keeps the profile")
@@ -272,7 +311,7 @@ _ = wait("the file to disappear") { profiles().isEmpty ? true : nil }
 check(true, "confirming deletes the profile")
 check((attribute(wait("Rename…") { find(dashboard, role: "AXButton", title: "Rename…") }, "AXEnabled") as? Bool) == false, "Rename is disabled when nothing is selected")
 
-print("9. Quit")
+print("10. Quit")
 items = openMenu()
 choose(items.last!, "Quit Layoutsmart", until: { !process.isRunning })
 check(true, "Quit Layoutsmart ends the app")

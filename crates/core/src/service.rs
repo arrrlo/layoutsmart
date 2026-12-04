@@ -199,6 +199,15 @@ pub fn save(backend: &Backend, name: &str) -> Result<Saved, Error> {
     })
 }
 
+/// Saves the windows as they are now over an existing profile. A profile that is gone
+/// (deleted since the menu was shown) is not made anew.
+pub fn update(backend: &Backend, name: &str) -> Result<Saved, Error> {
+    if !backend.store.exists(name) {
+        return Err(StoreError::NotFound(name.into()).into());
+    }
+    save(backend, name)
+}
+
 pub fn restore(backend: &Backend, name: &str) -> Result<Restored, Error> {
     require_trust(backend)?;
     let layout = backend.store.load(name)?;

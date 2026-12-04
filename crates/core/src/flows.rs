@@ -17,6 +17,8 @@ pub const SAVE_HINT: &str = "Name this arrangement — for example “home” or
 pub const RENAME_HINT: &str = "Type a new name for this profile.";
 pub const REPLACE_MESSAGE: &str =
     "A profile with this name already exists. Replacing it overwrites its saved window positions.";
+pub const UPDATE_MESSAGE: &str = "Its saved window positions are replaced with where the \
+     windows are now. This can’t be undone.";
 pub const DELETE_MESSAGE: &str =
     "Its saved window positions will be removed. This can’t be undone.";
 pub const PERMISSION_MESSAGE: &str = "macOS only lets apps you approve see and move other apps’ \
@@ -138,6 +140,22 @@ pub fn restore_flow(session: &Session, name: &str) -> bool {
         .iter()
         .for_each(|(title, message)| session.ui.alert(title, message));
     true
+}
+
+/// "Update Profile ▸ <name>": saves the windows as they are now over that profile, after
+/// asking. True if it was updated.
+pub fn update_flow(session: &Session, name: &str) -> bool {
+    if !ensure_trusted(session) {
+        return false;
+    }
+    let confirmed = session.ui.confirm(&Question {
+        title: format!("Update {}?", quoted(name)),
+        message: UPDATE_MESSAGE.into(),
+        confirm: "Update".into(),
+        destructive: true,
+    });
+    let title = format!("Couldn’t update {}", quoted(name));
+    confirmed && report(session, &title, service::update(&session.backend, name)).is_some()
 }
 
 /// Returns the new name if the profile was renamed.

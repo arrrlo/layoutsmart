@@ -322,6 +322,60 @@ fn rename_onto_an_existing_profile_is_reported() {
     assert_eq!(store.names(), ["home", "office"]);
 }
 
+// ---- update
+
+fn update_dialog(name: &str) -> String {
+    format!("confirm[Update “{name}”?|{UPDATE_MESSAGE}|Update|true]")
+}
+
+#[test]
+fn update_asks_first_then_saves_over_the_profile() {
+    let (_dir, store) = temp_store();
+    given_profile(&store, "home");
+    let laptop = FakeSystem::new(vec![display("Built-in", 10, 0.0)], vec![]);
+    let ui = ScriptedUi::new(vec![Yes]);
+    assert!(update_flow(&session(&laptop, &store, &ui), "home"));
+    assert_eq!(ui.log(), [update_dialog("home")]);
+    assert_eq!(store.load("home").unwrap().displays.len(), 1);
+}
+
+#[test]
+fn update_declined_keeps_the_profile() {
+    let (_dir, store) = temp_store();
+    given_profile(&store, "home");
+    let laptop = FakeSystem::new(vec![display("Built-in", 10, 0.0)], vec![]);
+    let ui = ScriptedUi::new(vec![No]);
+    assert!(!update_flow(&session(&laptop, &store, &ui), "home"));
+    assert_eq!(ui.log(), [update_dialog("home")]);
+    assert_eq!(store.load("home").unwrap().displays.len(), 2);
+}
+
+#[test]
+fn update_without_permission_offers_settings_and_changes_nothing() {
+    let (_dir, store) = temp_store();
+    given_profile(&store, "home");
+    let sys = FakeSystem::new(vec![display("Built-in", 10, 0.0)], vec![]).untrusted();
+    let ui = ScriptedUi::new(vec![No, Yes]);
+    assert!(!update_flow(&session(&sys, &store, &ui), "home"));
+    assert_eq!(ui.log(), [permission_dialog()]);
+    assert_eq!(store.load("home").unwrap().displays.len(), 2);
+}
+
+#[test]
+fn a_failed_update_is_reported() {
+    let (_dir, store) = temp_store();
+    let (sys, ui) = (desk(), ScriptedUi::new(vec![Yes]));
+    assert!(!update_flow(&session(&sys, &store, &ui), "ghost"));
+    assert_eq!(
+        ui.log(),
+        [
+            update_dialog("ghost"),
+            "alert[Couldn’t update “ghost”|There is no saved profile named 'ghost'.]".to_string()
+        ]
+    );
+    assert!(store.names().is_empty());
+}
+
 // ---- delete
 
 #[test]

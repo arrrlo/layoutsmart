@@ -27,6 +27,8 @@ everything, then pick "home" or "office" from the menu and carry on.
   choose: "home", "office", "no monitors", anything.
 - **Click a profile** in the menu to put the windows back: on their screen and desktop,
   at their size, in or out of full screen.
+- **Update Profile ▸** saves over a profile you already have, with the windows as they
+  are now.
 - **Dashboard** lists your profiles and draws each one: the displays, how they are
   arranged, and the windows on each desktop. Rename or delete profiles there.
 - **`layoutsmart` command** does the same from Terminal, for scripts and shortcuts.
@@ -75,6 +77,7 @@ Click the icon in the menu bar:
 | Menu item | What happens |
 |---|---|
 | **Save Window Positions…** | Asks for a name and saves the current layout. Using an existing name asks before replacing it. |
+| **Update Profile ▸** *a profile* | Replaces that profile's saved positions with where the windows are now, after asking. Shown once something is saved. |
 | *your profiles* | Click one to restore it. |
 | **Open Dashboard…** | Shows every profile with a picture of its displays and windows, with a tab for each desktop and full-screen app of each screen. Rename and Delete are here. |
 | **Quit Layoutsmart** | Stops the app until you open it again or log in. |

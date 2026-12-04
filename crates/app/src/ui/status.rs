@@ -1,7 +1,7 @@
 //! The menu bar icon and its menu.
 
 use super::state::App;
-use layoutsmart_core::menu::{Menu, MenuEntry};
+use layoutsmart_core::menu::{Item, Menu};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadOnly, sel};
@@ -30,7 +30,8 @@ pub fn install(app: &'static App) {
     app.status_item.replace(Some(item));
 }
 
-fn item_for(app: &App, entry: &MenuEntry, index: usize) -> Retained<NSMenuItem> {
+fn item_for(app: &App, shown: &Item) -> Retained<NSMenuItem> {
+    let entry = &shown.entry;
     if entry.is_separator() {
         return NSMenuItem::separatorItem(app.mtm);
     }
@@ -45,20 +46,34 @@ fn item_for(app: &App, entry: &MenuEntry, index: usize) -> Retained<NSMenuItem> 
         item.setTarget(Some(&app.controller));
         item
     };
-    item.setTag(index as isize);
+    item.setTag(shown.index as isize);
     item.setEnabled(entry.is_enabled());
+    shown
+        .submenu
+        .iter()
+        .for_each(|items| item.setSubmenu(Some(&submenu(app, items))));
     item
+}
+
+fn fill(app: &App, menu: &NSMenu, items: &[Item]) {
+    items
+        .iter()
+        .for_each(|shown| menu.addItem(&item_for(app, shown)));
+}
+
+/// Its items report clicks like the main menu's: by tag, to the controller.
+fn submenu(app: &App, items: &[Item]) -> Retained<NSMenu> {
+    let menu = NSMenu::new(app.mtm);
+    menu.setAutoenablesItems(false);
+    fill(app, &menu, items);
+    menu
 }
 
 /// Called each time the menu is about to open: profiles are read only then.
 pub fn rebuild(app: &App, menu: &NSMenu) {
     let model = Rc::new(Menu::load(&app.store));
     menu.removeAllItems();
-    model
-        .entries()
-        .iter()
-        .enumerate()
-        .for_each(|(index, entry)| menu.addItem(&item_for(app, entry, index)));
+    fill(app, menu, &model.items());
     app.menu.replace(model);
 }
 
